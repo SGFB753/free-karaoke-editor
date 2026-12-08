@@ -1,5 +1,6 @@
 """Silence-edge and transient lyrics-server regressions, without downloads."""
 import io
+import json
 import os
 import sys
 import unittest
@@ -111,6 +112,37 @@ class RetryTests(unittest.TestCase):
             self.assertEqual(FL._ask('/api/search', {}), [])
             self.assertEqual(request.call_count, 1)
             sleep.assert_not_called()
+
+
+class LyricsMatchTests(unittest.TestCase):
+    def test_short_title_does_not_match_another_song_containing_the_word(self):
+        self.assertFalse(FL.title_matches('Один', 'Ещё один день'))
+        self.assertFalse(FL.title_matches('Один', 'Одинокими (Lonely)'))
+        self.assertFalse(FL.title_matches('Love', 'Glove'))
+        self.assertTrue(FL.title_matches('Один', 'Один (Alone)'))
+        self.assertTrue(FL.title_matches('ONI', 'ONI (Demons)'))
+
+    def test_short_artist_keeps_exact_name_with_parenthesized_alias(self):
+        self.assertTrue(FL.artist_matches('ЛСП', 'ЛСП (LSP)'))
+        self.assertTrue(FL.artist_matches('ЛСП (LSP)', 'ЛСП'))
+        self.assertFalse(FL.artist_matches('ЛСП', 'LSP'))
+        self.assertFalse(FL.artist_matches('X', 'Xzibit (USA)'))
+
+    def test_real_search_shape_rejects_lrclib_namesake_and_retains_genius_translation(self):
+        rows=[{'trackName':'Ещё один день','artistName':'ЛСП','duration':244,
+               'plainLyrics':'Wrong song words'}]
+        hits=[{'type':'song','result':{'title':'Один (Alone)',
+                'primary_artist':{'name':'ЛСП (LSP)'},
+                'url':FL.GENIUS_BASE+'/lsp-alone-lyrics'}},
+              {'type':'song','result':{'title':'Ещё один день (One More Day)',
+                'primary_artist':{'name':'ЛСП (LSP)'},
+                'url':FL.GENIUS_BASE+'/lsp-one-more-day-lyrics'}}]
+        payload=json.dumps({'response':{'sections':[{'hits':hits}]}}).encode()
+        with patch.object(FL,'_ask',return_value=rows), \
+                patch.object(FL,'_genius_get',return_value=payload), \
+                patch.object(FL,'genius_page',return_value='Correct supplied lyric'):
+            found=FL.search('Один','ЛСП',252.86)
+        self.assertEqual([(f['source'],f['title']) for f in found], [('Genius','Один (Alone)')])
 
 
 if __name__ == '__main__':

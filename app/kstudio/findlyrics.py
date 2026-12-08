@@ -100,6 +100,11 @@ def exact_title(wanted: str, got: str) -> bool:
     return bool(name) and name == _clean_name(got)
 
 
+def _without_name_suffix(value: str) -> str:
+    """The name before a trailing translation, alias or edition in brackets."""
+    return re.sub(r"\s*(?:\([^()]*\)|\[[^\[\]]*\])\s*$", "", value or "").strip()
+
+
 def title_matches(wanted: str | list[str], got: str) -> bool:
     variants = title_variants(wanted) if isinstance(wanted, str) else wanted
     b = _clean_name(got).replace(" ", "")
@@ -111,6 +116,14 @@ def title_matches(wanted: str | list[str], got: str) -> bool:
         # The length guard below is only for approximate/substring matches.
         if a == b:
             return True
+        # A translation is metadata, but another word in the actual title
+        # names a different song. Four-letter titles must not match an
+        # unrelated longer title by containment.
+        core = _clean_name(_without_name_suffix(got)).replace(" ", "")
+        if a and a == core:
+            return True
+        if min(len(a), len(core or b)) <= 4:
+            continue
         if min(len(a), len(b)) >= 4 and ((a in b or b in a)
                 or difflib.SequenceMatcher(None, a, b).ratio() >= 0.68):
             return True
@@ -167,6 +180,13 @@ def artist_matches(wanted: str, got: str) -> bool:
         return True
     if not _clean_name(got):
         return False
+    # Exact short artist names remain exact when Genius appends their Latin
+    # alias or region. Fuzzy ratios alone reject e.g. a three-letter name
+    # repeated in another alphabet inside parentheses.
+    base_wanted = _clean_name(_without_name_suffix(wanted))
+    base_got = _clean_name(_without_name_suffix(got))
+    if base_wanted and base_wanted == base_got:
+        return True
     a = _clean_name(wanted).replace(" ", "")
     b = _clean_name(got).replace(" ", "")
     if min(len(a), len(b)) >= 4 and (a in b or b in a):

@@ -7,6 +7,13 @@ commits themselves are one click away in the history.
 
 ---
 
+## 5.1.5
+
+- Lyrics search no longer accepts a different title just because it contains
+  the same short word. Short artist names also match an exact name followed
+  by a parenthesized alias, such as “ЛСП” and “ЛСП (LSP)”. Parenthesized title
+  translations remain valid matches.
+
 ## 5.1.4
 
 - When Whisper loses its place, it recognises phrase locations independently
